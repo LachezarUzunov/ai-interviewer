@@ -1,10 +1,7 @@
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it } from 'vitest';
-import { createServer } from '../src/server.js';
 import { saveJobPostingTool } from '../src/tools/save-job-posting.js';
-import { memoryDb, POSTING_TEXT, setup } from './helpers.js';
+import { connect, errorOf, POSTING_TEXT, setup, textJson } from './helpers.js';
 
 const validInput = {
   candidate_ref: 'telegram:123456789',
@@ -16,17 +13,6 @@ const validInput = {
   requirements: ['3+ years React', 'TypeScript'],
   stack: ['React', 'TypeScript'],
 };
-
-function textJson(result: CallToolResult): unknown {
-  const first = result.content[0];
-  if (first?.type !== 'text') throw new Error('expected a text content block');
-  return JSON.parse(first.text);
-}
-
-function errorOf(result: CallToolResult): { code: string; message: string; hint: string } {
-  expect(result.isError).toBe(true);
-  return (textJson(result) as { error: { code: string; message: string; hint: string } }).error;
-}
 
 describe('save_job_posting handler', () => {
   it('stores the posting and returns ids as structuredContent and identical text JSON', () => {
@@ -82,19 +68,10 @@ describe('save_job_posting handler', () => {
 });
 
 describe('save_job_posting over MCP', () => {
-  async function connect(): Promise<Client> {
-    const server = createServer(memoryDb());
-    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-    await server.connect(serverTransport);
-    const client = new Client({ name: 'test', version: '0.0.0' });
-    await client.connect(clientTransport);
-    return client;
-  }
-
-  it('lists only save_job_posting, with input and output schemas', async () => {
+  it('lists every tool, with input and output schemas', async () => {
     const client = await connect();
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(['save_job_posting']);
+    expect(tools.map((t) => t.name)).toEqual(['save_job_posting', 'start_session', 'save_turn']);
     const tool = tools[0];
     expect(tool?.inputSchema.required).toEqual(
       expect.arrayContaining(['candidate_ref', 'title', 'raw_text', 'requirements', 'stack']),

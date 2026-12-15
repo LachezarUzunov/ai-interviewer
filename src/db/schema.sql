@@ -3,7 +3,7 @@ CREATE TABLE candidates (
   id              INTEGER PRIMARY KEY,
   external_ref    TEXT NOT NULL UNIQUE,          -- e.g. "telegram:123456789"
   display_name    TEXT,
-  created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
 CREATE TABLE job_postings (
@@ -15,7 +15,7 @@ CREATE TABLE job_postings (
   raw_text          TEXT NOT NULL,
   requirements_json TEXT NOT NULL DEFAULT '[]',  -- extracted by the agent: string[]
   stack_json        TEXT NOT NULL DEFAULT '[]',  -- string[]
-  created_at        TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
 CREATE TABLE sessions (
@@ -27,7 +27,7 @@ CREATE TABLE sessions (
   mode            TEXT NOT NULL CHECK (mode IN ('technical','behavioral','hr','mixed')),
   status          TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','completed','abandoned')),
   summary         TEXT,                           -- set by end_session
-  started_at      TEXT NOT NULL DEFAULT (datetime('now')),
+  started_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   ended_at        TEXT
 );
 
@@ -41,7 +41,7 @@ CREATE TABLE turns (
   language        TEXT NOT NULL CHECK (language IN ('bg','en')),
   answer_source   TEXT NOT NULL CHECK (answer_source IN ('voice','text')),
   follow_up_of    INTEGER REFERENCES turns(id),   -- NULL = main question
-  created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+  created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   UNIQUE (session_id, seq)
 );
 
@@ -58,7 +58,7 @@ CREATE TABLE evaluations (
   strengths_json  TEXT NOT NULL DEFAULT '[]',     -- string[]
   stronger_answer TEXT NOT NULL,                  -- sketch, not a full rewrite
   filler_words_json TEXT NOT NULL DEFAULT '{}',   -- {"ъъъ": 3, "нали": 2}
-  created_at      TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
 CREATE TABLE evaluation_issues (
@@ -69,5 +69,6 @@ CREATE TABLE evaluation_issues (
   evidence        TEXT                            -- short quote from the answer
 );
 
+CREATE UNIQUE INDEX ux_one_active_session ON sessions(candidate_id) WHERE status = 'active';
 CREATE INDEX idx_sessions_candidate ON sessions(candidate_id, started_at);
 CREATE INDEX idx_issues_code ON evaluation_issues(code);
