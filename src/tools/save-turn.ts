@@ -1,6 +1,7 @@
 import { ToolError } from '../domain/errors.js';
 import { SaveTurnInput, SaveTurnOutput } from '../domain/schemas.js';
 import { defineTool } from './define-tool.js';
+import { requireActiveSession } from './require-active-session.js';
 
 export const saveTurnTool = defineTool({
   name: 'save_turn',
@@ -14,17 +15,7 @@ export const saveTurnTool = defineTool({
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   handler: (input, { repos }) =>
     repos.transaction(() => {
-      const session = repos.sessions.findById(input.session_id);
-      if (!session) {
-        throw new ToolError('NOT_FOUND', `Session ${input.session_id} does not exist`, 'Call start_session first');
-      }
-      if (session.status !== 'active') {
-        throw new ToolError(
-          'INVALID_STATE',
-          `Session ${session.id} is ${session.status}, not active`,
-          'Call start_session to start a new session',
-        );
-      }
+      const session = requireActiveSession(repos, input.session_id, 'Call start_session to start a new session');
       if (input.follow_up_of !== undefined && repos.turns.findById(input.follow_up_of)?.session_id !== session.id) {
         throw new ToolError(
           'VALIDATION',

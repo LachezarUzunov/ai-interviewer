@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Db } from '../src/db/client.js';
-import type { Repositories } from '../src/repository/index.js';
 import { saveTurnTool } from '../src/tools/save-turn.js';
-import { errorOf, setup, textJson } from './helpers.js';
+import { errorOf, setupSessions, textJson } from './helpers.js';
 
 const validInput = {
   session_id: 1,
@@ -12,26 +10,6 @@ const validInput = {
   language: 'bg',
   answer_source: 'voice',
 };
-
-function addSession(repos: Repositories, externalRef: string): number {
-  const candidate = repos.candidates.upsert({ externalRef });
-  const session = repos.sessions.insertActive({
-    candidateId: candidate.id,
-    language: 'bg',
-    feedbackLanguage: 'bg',
-    mode: 'mixed',
-  });
-  if (!session) throw new Error('candidate already has an active session');
-  return session.id;
-}
-
-/** Two active sessions, ids 1 and 2, of different candidates. */
-function setupSessions(): { db: Db; repos: Repositories } {
-  const context = setup();
-  addSession(context.repos, 'telegram:1');
-  addSession(context.repos, 'telegram:2');
-  return context;
-}
 
 describe('save_turn handler', () => {
   it('stores the question and answer verbatim', () => {

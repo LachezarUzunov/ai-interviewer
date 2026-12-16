@@ -37,3 +37,34 @@ export async function connect(): Promise<Client> {
   await client.connect(clientTransport);
   return client;
 }
+
+export function addSession(repos: Repositories, externalRef: string): number {
+  const candidate = repos.candidates.upsert({ externalRef });
+  const session = repos.sessions.insertActive({
+    candidateId: candidate.id,
+    language: 'bg',
+    feedbackLanguage: 'bg',
+    mode: 'mixed',
+  });
+  if (!session) throw new Error('candidate already has an active session');
+  return session.id;
+}
+
+/** Two active sessions, ids 1 and 2, of different candidates. */
+export function setupSessions(): { db: Db; repos: Repositories } {
+  const context = setup();
+  addSession(context.repos, 'telegram:1');
+  addSession(context.repos, 'telegram:2');
+  return context;
+}
+
+export function addTurn(repos: Repositories, sessionId: number): number {
+  return repos.turns.append({
+    sessionId,
+    phase: 'technical',
+    question: 'Защо избра Redis?',
+    answer: 'Ние ползвахме Redis за кеширане.',
+    language: 'bg',
+    answerSource: 'text',
+  }).id;
+}

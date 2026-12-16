@@ -71,7 +71,13 @@ describe('save_job_posting over MCP', () => {
   it('lists every tool, with input and output schemas', async () => {
     const client = await connect();
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(['save_job_posting', 'start_session', 'save_turn']);
+    expect(tools.map((t) => t.name)).toEqual([
+      'save_job_posting',
+      'start_session',
+      'save_turn',
+      'save_evaluation',
+      'end_session',
+    ]);
     const tool = tools[0];
     expect(tool?.inputSchema.required).toEqual(
       expect.arrayContaining(['candidate_ref', 'title', 'raw_text', 'requirements', 'stack']),

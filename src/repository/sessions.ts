@@ -31,6 +31,8 @@ export interface SessionRepository {
   findById(id: number): Session | undefined;
   /** Marks the candidate's active session, if any, as abandoned. */
   abandonActive(candidateId: number): void;
+  /** Marks an active session as completed. The caller checks that it is active. */
+  complete(id: number, summary: string): void;
   countCompleted(candidateId: number): number;
 }
 
@@ -48,6 +50,10 @@ export function createSessionRepository(db: Db): SessionRepository {
   const abandonStmt = db.prepare<[number]>(`
     UPDATE sessions SET status = 'abandoned', ended_at = ${NOW_ISO}
     WHERE candidate_id = ? AND status = 'active'
+  `);
+  const completeStmt = db.prepare<[string, number]>(`
+    UPDATE sessions SET status = 'completed', ended_at = ${NOW_ISO}, summary = ?
+    WHERE id = ? AND status = 'active'
   `);
   const countCompletedStmt = db.prepare<[number], { n: number }>(
     "SELECT COUNT(*) AS n FROM sessions WHERE candidate_id = ? AND status = 'completed'",
@@ -68,6 +74,9 @@ export function createSessionRepository(db: Db): SessionRepository {
     },
     abandonActive(candidateId) {
       abandonStmt.run(candidateId);
+    },
+    complete(id, summary) {
+      completeStmt.run(summary, id);
     },
     countCompleted(candidateId) {
       return countCompletedStmt.get(candidateId)?.n ?? 0;

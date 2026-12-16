@@ -274,7 +274,7 @@ errors: NOT_FOUND (session), INVALID_STATE (session not active), VALIDATION (fol
 
 **`save_evaluation`**
 
-> Save evaluations for one or more turns of a session, normally all at once at the end of the interview. Use only issue codes from the allowed list; describe what is missing and sketch a stronger answer. No numeric scores.
+> Save the evaluations for all turns of a session in one call at the end of the interview, before end_session; a second call fails with CONFLICT. Use only issue codes from the allowed list; describe what is missing and sketch a stronger answer. No numeric scores.
 
 ```ts
 input:  { session_id: number,
@@ -285,7 +285,7 @@ input:  { session_id: number,
             stronger_answer: string,
             filler_words?: Record<string, number> }> }  // 1..30
 output: { saved: number, unevaluated_turn_ids: number[] }
-errors: NOT_FOUND, VALIDATION (unknown code, turn from another session), CONFLICT (turn already evaluated)
+errors: NOT_FOUND, INVALID_STATE (session not active), VALIDATION (unknown code, turn from another session, duplicate turn), CONFLICT (session already evaluated)
 ```
 
 Пакетно в края, а не след всеки отговор: по-малко извиквания по време на гласовото интервю и оценителят вижда целия разговор. Цената е дълъг контекст в края; при 8 въпроса не е проблем.
@@ -299,7 +299,7 @@ errors: NOT_FOUND, VALIDATION (unknown code, turn from another session), CONFLIC
 ```ts
 input:  { session_id: number, summary: string }
 output: { session_id: number, status: "completed", turns: number, evaluated_turns: number }
-errors: INVALID_STATE (already completed), INVALID_STATE (no turns)
+errors: NOT_FOUND, INVALID_STATE (session not active), INVALID_STATE (no turns)
 ```
 
 Защо отделен инструмент: без явен статус не различаваш завършено от прекъснато интервю, а „в 4 от 5 интервюта“ трябва да брои само завършените. `export_report` остава само за четене и може да се вика многократно.

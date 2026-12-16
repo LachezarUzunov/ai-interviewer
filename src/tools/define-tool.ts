@@ -14,6 +14,8 @@ export interface ToolSpec<I extends z.ZodObject, O extends z.ZodObject> {
   description: string;
   inputSchema: I;
   outputSchema: O;
+  /** Hint for input that fails inputSchema. Defaults to a generic one. */
+  validationHint?: string;
   annotations?: ToolAnnotations;
   handler: (input: z.output<I>, ctx: ToolContext) => z.input<O>;
 }
@@ -64,7 +66,11 @@ export function defineTool<I extends z.ZodObject, O extends z.ZodObject>(spec: T
       const parsed = spec.inputSchema.safeParse(args ?? {});
       if (!parsed.success) {
         return errorResult(
-          new ToolError('VALIDATION', formatZodError(parsed.error), `Fix the listed fields and call ${spec.name} again.`),
+          new ToolError(
+            'VALIDATION',
+            formatZodError(parsed.error),
+            spec.validationHint ?? `Fix the listed fields and call ${spec.name} again.`,
+          ),
         );
       }
       let raw: z.input<O>;

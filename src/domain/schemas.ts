@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ISSUE_CODES } from './issue-codes.js';
 
 /** Every tool input and output shape lives here. Tools and evals import from this file. */
 
@@ -85,3 +86,65 @@ export const SaveTurnOutput = z.object({
   turns_in_session: id,
 });
 export type SaveTurnOutput = z.infer<typeof SaveTurnOutput>;
+
+// save_evaluation
+
+export const IssueCodeSchema = z.enum(ISSUE_CODES);
+
+const EvaluationIssueInput = z.object({
+  code: IssueCodeSchema.describe(`One of: ${ISSUE_CODES.join(', ')}.`),
+  detail: nonEmpty.describe('What exactly is missing or weak in this answer.'),
+  evidence: nonEmpty.optional().describe('Short quote from the answer.'),
+});
+
+const EvaluationInput = z.object({
+  turn_id: id.describe('The id returned by save_turn.'),
+  issues: z.array(EvaluationIssueInput).max(5).describe('0 to 5 issues. Empty if the answer was strong.'),
+  strengths: z.array(nonEmpty).max(3).describe('0 to 3 concrete things the candidate did well.'),
+  stronger_answer: nonEmpty.describe('Sketch of a stronger answer, not a full rewrite.'),
+  filler_words: z
+    .record(nonEmpty, z.number().int().positive())
+    .optional()
+    .describe('Filler words in the transcript and how often each occurs, e.g. {"нали": 2}.'),
+});
+
+export const SaveEvaluationInput = z.object({
+  session_id: id.describe('The id returned by start_session.'),
+  evaluations: z
+    .array(EvaluationInput)
+    .min(1)
+    .max(30)
+    .superRefine((evaluations, ctx) => {
+      const seen = new Set<number>();
+      for (const [index, { turn_id }] of evaluations.entries()) {
+        if (seen.has(turn_id)) {
+          ctx.addIssue({ code: 'custom', path: [index, 'turn_id'], message: `Turn ${turn_id} appears more than once` });
+        }
+        seen.add(turn_id);
+      }
+    })
+    .describe('One entry per turn, 1 to 30. Include every turn you want evaluated.'),
+});
+export type SaveEvaluationInput = z.infer<typeof SaveEvaluationInput>;
+
+export const SaveEvaluationOutput = z.object({
+  saved: id,
+  unevaluated_turn_ids: z.array(id).describe('Turns of the session that have no evaluation.'),
+});
+export type SaveEvaluationOutput = z.infer<typeof SaveEvaluationOutput>;
+
+// end_session
+
+export const EndSessionInput = z.object({
+  session_id: id.describe('The id returned by start_session.'),
+  summary: nonEmpty.describe('Summary of the interview in 2 to 3 sentences. No numeric scores.'),
+});
+export type EndSessionInput = z.infer<typeof EndSessionInput>;
+
+export const EndSessionOutput = z.object({
+  session_id: id,
+  status: z.literal('completed'),
+  turns: id,
+  evaluated_turns: z.number().int().nonnegative(),
+});
+export type EndSessionOutput = z.infer<typeof EndSessionOutput>;
