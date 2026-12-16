@@ -299,19 +299,20 @@ errors: NOT_FOUND, INVALID_STATE (session not active), VALIDATION (unknown code,
 ```ts
 input:  { session_id: number, summary: string }
 output: { session_id: number, status: "completed", turns: number, evaluated_turns: number }
-errors: NOT_FOUND, INVALID_STATE (session not active), INVALID_STATE (no turns)
+errors: NOT_FOUND, INVALID_STATE (session not active), INVALID_STATE (no turns), INVALID_STATE (no evaluation)
 ```
 
 Защо отделен инструмент: без явен статус не различаваш завършено от прекъснато интервю, а „в 4 от 5 интервюта“ трябва да брои само завършените. `export_report` остава само за четене и може да се вика многократно.
 
 **`get_history`**
 
-> List the candidate's previous interview sessions, newest first, with the job title and the most frequent issue codes per session. Use at the start of a session to reference past interviews.
+> List the candidate's completed interview sessions, newest first, with the job title and the most frequent issue codes per session. Use at the start of a session to reference past interviews.
 
 ```ts
 input:  { candidate_ref: string, limit?: number }   // default 5, max 20
 output: { sessions: Array<{ session_id, started_at, job_title|null, language, mode,
-                            status, turns: number, top_issue_codes: IssueCode[] }> }
+                            status: "completed", turns: number, top_issue_codes: IssueCode[] }> } // max 3 codes
+errors: NOT_FOUND (candidate)
 ```
 
 **`get_weaknesses`**
@@ -320,21 +321,24 @@ output: { sessions: Array<{ session_id, started_at, job_title|null, language, mo
 
 ```ts
 input:  { candidate_ref: string, min_sessions?: number, last_n_sessions?: number } // defaults 2, 10
-output: { completed_sessions: number,
+output: { completed_sessions: number,           // inside the last_n_sessions window
           weaknesses: Array<{ code, label_bg, label_en, sessions_with_issue: number,
                               occurrences: number, last_seen: string,
                               examples: Array<{ session_id, question, detail, evidence|null }> }> } // max 2 examples
+order:  sessions_with_issue desc, code
+errors: NOT_FOUND (candidate)
 ```
 
 Чист SQL. „В 4 от 5 интервюта не обясни защо“ = `sessions_with_issue / completed_sessions`.
 
 **`export_report`**
 
-> Render the session report as Markdown from stored data (questions, answers, issues, stronger answers, recurring patterns). Writes it to a file and returns the path, which you can send to the user as a file.
+> Render the report of a completed session as Markdown from stored data (questions, answers, issues, stronger answers, recurring patterns). Call after end_session. Writes it to a file and returns the path, which you can send to the user as a file.
 
 ```ts
-input:  { session_id: number, language?: "bg"|"en" }   // default: session.feedback_language
+input:  { candidate_ref: string, session_id: number, language?: "bg"|"en" }   // default: session.feedback_language
 output: { path: string, markdown: string, bytes: number }
+errors: NOT_FOUND (session unknown or of another candidate), INVALID_STATE (session not completed)
 ```
 
 Пътят се праща в Telegram с `MEDIA:/path` (документирано в Hermes). Етикетите на секциите са на двата езика, рендерът е шаблон.

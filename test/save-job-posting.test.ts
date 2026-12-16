@@ -77,6 +77,9 @@ describe('save_job_posting over MCP', () => {
       'save_turn',
       'save_evaluation',
       'end_session',
+      'get_history',
+      'get_weaknesses',
+      'export_report',
     ]);
     const tool = tools[0];
     expect(tool?.inputSchema.required).toEqual(

@@ -28,12 +28,16 @@ export const endSessionTool = defineTool({
           'Record at least one answer with save_turn first, or call start_session with abandon_active: true to replace this session',
         );
       }
+      const evaluatedTurns = repos.evaluations.countBySession(session.id);
+      if (evaluatedTurns === 0) {
+        throw new ToolError('INVALID_STATE', `Session ${session.id} has no evaluation`, 'Call save_evaluation first');
+      }
       repos.sessions.complete(session.id, input.summary);
       return {
         session_id: session.id,
         status: 'completed',
         turns,
-        evaluated_turns: repos.evaluations.countBySession(session.id),
+        evaluated_turns: evaluatedTurns,
       };
     }),
 });

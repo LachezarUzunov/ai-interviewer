@@ -3,6 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { expect } from 'vitest';
 import { openDatabase, type Db } from '../src/db/client.js';
+import type { IssueCode } from '../src/domain/issue-codes.js';
 import { createRepositories, type Repositories } from '../src/repository/index.js';
 import { createServer } from '../src/server.js';
 
@@ -67,4 +68,35 @@ export function addTurn(repos: Repositories, sessionId: number): number {
     language: 'bg',
     answerSource: 'text',
   }).id;
+}
+
+export function addEvaluation(repos: Repositories, turnId: number, codes: IssueCode[] = []): void {
+  repos.evaluations.insert({
+    turnId,
+    issues: codes.map((code) => ({ code, detail: `detail ${turnId}`, evidence: `evidence ${turnId}` })),
+    strengths: [],
+    strongerAnswer: 'Избрах Redis, защото…',
+  });
+}
+
+/**
+ * Adds a session for the candidate with one evaluated turn per entry of codesPerTurn and returns its id.
+ * Session n starts on day n of January 2026, so the order does not depend on the clock.
+ */
+export function addSessionWithStatus(
+  { db, repos }: { db: Db; repos: Repositories },
+  externalRef: string,
+  codesPerTurn: IssueCode[][],
+  status: 'active' | 'completed' | 'abandoned' = 'completed',
+): number {
+  const sessionId = addSession(repos, externalRef);
+  for (const codes of codesPerTurn) addEvaluation(repos, addTurn(repos, sessionId), codes);
+  const startedAt = new Date(Date.UTC(2026, 0, sessionId)).toISOString();
+  db.prepare('UPDATE sessions SET status = ?, started_at = ?, summary = ? WHERE id = ?').run(
+    status,
+    startedAt,
+    status === 'completed' ? 'Кратко обобщение.' : null,
+    sessionId,
+  );
+  return sessionId;
 }

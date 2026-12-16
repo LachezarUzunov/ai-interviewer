@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { endSessionTool } from '../src/tools/end-session.js';
 import { saveTurnTool } from '../src/tools/save-turn.js';
 import { startSessionTool } from '../src/tools/start-session.js';
-import { addTurn, errorOf, setupSessions, textJson } from './helpers.js';
+import { addEvaluation, addTurn, errorOf, setupSessions, textJson } from './helpers.js';
 
 const validInput = { session_id: 1, summary: 'Силен технически, но не обяснява решенията си.' };
 const startInput = { candidate_ref: 'telegram:1', language: 'bg', feedback_language: 'bg', mode: 'mixed' };
@@ -12,7 +12,7 @@ describe('end_session handler', () => {
     const { repos } = setupSessions();
     const turnId = addTurn(repos, 1);
     addTurn(repos, 1);
-    repos.evaluations.insert({ turnId, issues: [], strengths: [], strongerAnswer: 's' });
+    addEvaluation(repos, turnId);
 
     const result = endSessionTool.call(validInput, { repos });
 
@@ -31,7 +31,7 @@ describe('end_session handler', () => {
 
   it('returns INVALID_STATE on a second call and keeps the first summary', () => {
     const { repos } = setupSessions();
-    addTurn(repos, 1);
+    addEvaluation(repos, addTurn(repos, 1));
     endSessionTool.call(validInput, { repos });
     const before = repos.sessions.findById(1);
     const error = errorOf(endSessionTool.call({ ...validInput, summary: 'Друго.' }, { repos }));
@@ -56,9 +56,20 @@ describe('end_session handler', () => {
     expect(repos.sessions.findById(1)).toMatchObject({ status: 'active', ended_at: null });
   });
 
+  it('returns INVALID_STATE for a session without an evaluation and leaves it active', () => {
+    const { repos } = setupSessions();
+    const turnId = addTurn(repos, 1);
+    const error = errorOf(endSessionTool.call(validInput, { repos }));
+    expect(error).toMatchObject({ code: 'INVALID_STATE', hint: 'Call save_evaluation first' });
+    expect(repos.sessions.findById(1)).toMatchObject({ status: 'active', summary: null, ended_at: null });
+
+    addEvaluation(repos, turnId);
+    expect(endSessionTool.call(validInput, { repos }).isError).toBeUndefined();
+  });
+
   it('frees the candidate for a new session and counts only completed ones', () => {
     const { repos } = setupSessions();
-    addTurn(repos, 1);
+    addEvaluation(repos, addTurn(repos, 1));
     endSessionTool.call(validInput, { repos });
     expect(startSessionTool.call(startInput, { repos }).structuredContent).toEqual({
       session_id: 3,
@@ -73,7 +84,7 @@ describe('end_session handler', () => {
 
   it('stops save_turn from adding to a completed session', () => {
     const { repos } = setupSessions();
-    addTurn(repos, 1);
+    addEvaluation(repos, addTurn(repos, 1));
     endSessionTool.call(validInput, { repos });
     const turn = { session_id: 1, phase: 'intro', question: 'q', answer: 'a', language: 'bg', answer_source: 'text' };
     expect(errorOf(saveTurnTool.call(turn, { repos })).code).toBe('INVALID_STATE');
@@ -84,7 +95,7 @@ describe('end_session handler', () => {
     ['an empty summary', { summary: '  ' }, 'summary'],
   ])('returns VALIDATION with the field path for %s', (_label, patch, path) => {
     const { repos } = setupSessions();
-    addTurn(repos, 1);
+    addEvaluation(repos, addTurn(repos, 1));
     const error = errorOf(endSessionTool.call({ ...validInput, ...patch }, { repos }));
     expect(error.code).toBe('VALIDATION');
     expect(error.message).toContain(`${path}:`);

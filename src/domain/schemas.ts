@@ -145,6 +145,84 @@ export const EndSessionOutput = z.object({
   session_id: id,
   status: z.literal('completed'),
   turns: id,
-  evaluated_turns: z.number().int().nonnegative(),
+  evaluated_turns: id,
 });
 export type EndSessionOutput = z.infer<typeof EndSessionOutput>;
+
+// get_history
+
+const CandidateRef = nonEmpty.describe('The same candidate_ref as in start_session, e.g. "telegram:<user_id>".');
+
+export const GetHistoryInput = z.object({
+  candidate_ref: CandidateRef,
+  limit: z.number().int().min(1).max(20).default(5).describe('How many sessions to return, 1 to 20.'),
+});
+export type GetHistoryInput = z.infer<typeof GetHistoryInput>;
+
+export const GetHistoryOutput = z.object({
+  sessions: z.array(
+    z.object({
+      session_id: id,
+      started_at: z.string(),
+      job_title: z.string().nullable(),
+      language: Language,
+      mode: InterviewMode,
+      status: z.literal('completed'),
+      turns: id,
+      top_issue_codes: z.array(IssueCodeSchema).describe('Up to 3 codes, most frequent first.'),
+    }),
+  ),
+});
+export type GetHistoryOutput = z.infer<typeof GetHistoryOutput>;
+
+// get_weaknesses
+
+export const GetWeaknessesInput = z.object({
+  candidate_ref: CandidateRef,
+  min_sessions: z
+    .number()
+    .int()
+    .min(1)
+    .default(2)
+    .describe('Return only issues seen in at least this many sessions. Pass 1 if the candidate has only one completed session.'),
+  last_n_sessions: z.number().int().min(1).default(10).describe('Look only at the most recent N completed sessions.'),
+});
+export type GetWeaknessesInput = z.infer<typeof GetWeaknessesInput>;
+
+export const GetWeaknessesOutput = z.object({
+  completed_sessions: z
+    .number()
+    .int()
+    .nonnegative()
+    .describe('Number of completed sessions looked at (at most last_n_sessions). Use it as the total in "in 4 of 5 interviews".'),
+  weaknesses: z.array(
+    z.object({
+      code: IssueCodeSchema,
+      label_bg: z.string(),
+      label_en: z.string(),
+      sessions_with_issue: id,
+      occurrences: id,
+      last_seen: z.string().describe('Start time of the most recent session with this issue.'),
+      examples: z
+        .array(z.object({ session_id: id, question: z.string(), detail: z.string(), evidence: z.string().nullable() }))
+        .describe('The 1 or 2 most recent occurrences.'),
+    }),
+  ),
+});
+export type GetWeaknessesOutput = z.infer<typeof GetWeaknessesOutput>;
+
+// export_report
+
+export const ExportReportInput = z.object({
+  candidate_ref: CandidateRef,
+  session_id: id.describe('The id of a completed session.'),
+  language: Language.optional().describe("Language of the report headings. Defaults to the session's feedback_language."),
+});
+export type ExportReportInput = z.infer<typeof ExportReportInput>;
+
+export const ExportReportOutput = z.object({
+  path: z.string().describe('Absolute path of the Markdown file.'),
+  markdown: z.string(),
+  bytes: id,
+});
+export type ExportReportOutput = z.infer<typeof ExportReportOutput>;

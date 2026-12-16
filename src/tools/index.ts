@@ -1,5 +1,8 @@
 import type { ToolDefinition } from './define-tool.js';
 import { endSessionTool } from './end-session.js';
+import { exportReportTool } from './export-report.js';
+import { getHistoryTool } from './get-history.js';
+import { getWeaknessesTool } from './get-weaknesses.js';
 import { saveEvaluationTool } from './save-evaluation.js';
 import { saveJobPostingTool } from './save-job-posting.js';
 import { saveTurnTool } from './save-turn.js';
@@ -12,4 +15,7 @@ export const TOOLS: readonly ToolDefinition[] = [
   saveTurnTool,
   saveEvaluationTool,
   endSessionTool,
+  getHistoryTool,
+  getWeaknessesTool,
+  exportReportTool,
 ];
