@@ -73,12 +73,12 @@ describe('end_session handler', () => {
     endSessionTool.call(validInput, { repos });
     expect(startSessionTool.call(startInput, { repos }).structuredContent).toEqual({
       session_id: 3,
-      previous_sessions: 1,
+      previous_sessions: 1, top_weaknesses: [],
     });
     // Session 3 is abandoned, so it does not count.
     expect(startSessionTool.call({ ...startInput, abandon_active: true }, { repos }).structuredContent).toEqual({
       session_id: 4,
-      previous_sessions: 1,
+      previous_sessions: 1, top_weaknesses: [],
     });
   });
 

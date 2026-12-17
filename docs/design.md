@@ -246,14 +246,17 @@ output: { job_posting_id: number, candidate_id: number }
 
 **`start_session`**
 
-> Start a new mock interview session. Fails with INVALID_STATE if the candidate already has an active session (end it or pass abandon_active: true). Returns the session_id that every later call needs.
+> Start a new mock interview session and return the session_id that every later call needs. Fails with INVALID_STATE if the candidate already has an active session (end it or pass abandon_active: true). Mention top_weaknesses to the candidate in your first question message.
 
 ```ts
 input:  { candidate_ref: string, job_posting_id?: number,
           language: "bg"|"en", feedback_language: "bg"|"en",
           mode: "technical"|"behavioral"|"hr"|"mixed",
           abandon_active?: boolean }        // default false
-output: { session_id: number, previous_sessions: number }
+output: { session_id: number, previous_sessions: number,
+          top_weaknesses: Array<{ code: IssueCode, label: string,    // label in feedback_language
+                                  sessions_with_issue: number, completed_sessions: number }> }
+// top_weaknesses: get_weaknesses with min_sessions = 1 (same query and order), first 2; [] without history
 ```
 
 `previous_sessions > 0` е сигналът за агента да извика `get_weaknesses`.

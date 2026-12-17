@@ -176,7 +176,7 @@ describe('a full interview over MCP', () => {
       ((await client.callTool({ name, arguments: args })) as CallToolResult).structuredContent;
     const start = { candidate_ref: 'telegram:1', language: 'bg', feedback_language: 'bg', mode: 'mixed' };
 
-    expect(await call('start_session', start)).toEqual({ session_id: 1, previous_sessions: 0 });
+    expect(await call('start_session', start)).toEqual({ session_id: 1, previous_sessions: 0, top_weaknesses: [] });
     await call('save_turn', {
       session_id: 1,
       phase: 'technical',
@@ -195,6 +195,12 @@ describe('a full interview over MCP', () => {
       turns: 1,
       evaluated_turns: 1,
     });
-    expect(await call('start_session', start)).toEqual({ session_id: 2, previous_sessions: 1 });
+    expect(await call('start_session', start)).toEqual({
+      session_id: 2,
+      previous_sessions: 1,
+      top_weaknesses: [
+        { code: 'NO_DECISION_RATIONALE', label: 'Не обяснява защо', sessions_with_issue: 1, completed_sessions: 1 },
+      ],
+    });
   });
 });

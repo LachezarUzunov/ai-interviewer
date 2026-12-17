@@ -40,6 +40,8 @@ export interface WeaknessQuery {
   candidateId: number;
   minSessions: number;
   lastNSessions: number;
+  /** Return only the first N weaknesses. */
+  limit?: number | undefined;
 }
 
 /** Read-only queries across sessions. They see completed sessions only. */
@@ -115,13 +117,16 @@ export function createHistoryRepository(db: Db): HistoryRepository {
         top_issue_codes: topCodesStmt.all(session.session_id, TOP_ISSUE_CODES).map((row) => row.code),
       }));
     },
-    weaknesses({ candidateId, minSessions, lastNSessions }) {
+    weaknesses({ candidateId, minSessions, lastNSessions, limit }) {
       return {
         completed_sessions: countRecentStmt.get(candidateId, lastNSessions)?.n ?? 0,
-        weaknesses: weaknessesStmt.all(candidateId, lastNSessions, minSessions).map((weakness) => ({
-          ...weakness,
-          examples: examplesStmt.all(candidateId, lastNSessions, weakness.code, MAX_EXAMPLES),
-        })),
+        weaknesses: weaknessesStmt
+          .all(candidateId, lastNSessions, minSessions)
+          .slice(0, limit)
+          .map((weakness) => ({
+            ...weakness,
+            examples: examplesStmt.all(candidateId, lastNSessions, weakness.code, MAX_EXAMPLES),
+          })),
       };
     },
   };

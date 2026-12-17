@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Db } from '../src/db/client.js';
 import type { Repositories } from '../src/repository/index.js';
 import { startSessionTool } from '../src/tools/start-session.js';
-import { connect, errorOf, POSTING_TEXT, setup, textJson } from './helpers.js';
+import { addSessionWithStatus, connect, errorOf, POSTING_TEXT, setup, textJson } from './helpers.js';
 
 const REF = 'telegram:1';
 const validInput = { candidate_ref: REF, language: 'bg', feedback_language: 'en', mode: 'mixed' };
@@ -32,7 +32,7 @@ describe('start_session handler', () => {
     const { repos } = setup();
     const result = startSessionTool.call(validInput, { repos });
 
-    expect(result.structuredContent).toEqual({ session_id: 1, previous_sessions: 0 });
+    expect(result.structuredContent).toEqual({ session_id: 1, previous_sessions: 0, top_weaknesses: [] });
     expect(textJson(result)).toEqual(result.structuredContent);
     expect(repos.sessions.findById(1)).toMatchObject({
       candidate_id: repos.candidates.findByRef(REF)?.id,
@@ -93,7 +93,7 @@ describe('start_session handler', () => {
     const { repos } = setup();
     startSessionTool.call(validInput, { repos });
     const other = startSessionTool.call({ ...validInput, candidate_ref: 'telegram:2' }, { repos });
-    expect(other.structuredContent).toEqual({ session_id: 2, previous_sessions: 0 });
+    expect(other.structuredContent).toEqual({ session_id: 2, previous_sessions: 0, top_weaknesses: [] });
   });
 
   it('abandons only the active session of this candidate with abandon_active: true', () => {
@@ -105,7 +105,7 @@ describe('start_session handler', () => {
 
     const result = startSessionTool.call({ ...validInput, abandon_active: true }, { repos });
 
-    expect(result.structuredContent).toEqual({ session_id: 4, previous_sessions: 1 });
+    expect(result.structuredContent).toEqual({ session_id: 4, previous_sessions: 1, top_weaknesses: [] });
     expect(repos.sessions.findById(1)?.status).toBe('completed');
     const abandoned = repos.sessions.findById(2);
     expect(abandoned?.status).toBe('abandoned');
@@ -117,7 +117,7 @@ describe('start_session handler', () => {
   it('accepts abandon_active: true when nothing is active', () => {
     const { repos } = setup();
     const result = startSessionTool.call({ ...validInput, abandon_active: true }, { repos });
-    expect(result.structuredContent).toEqual({ session_id: 1, previous_sessions: 0 });
+    expect(result.structuredContent).toEqual({ session_id: 1, previous_sessions: 0, top_weaknesses: [] });
   });
 
   it('rolls the abandon back when the new session cannot be inserted', () => {
@@ -138,7 +138,56 @@ describe('start_session handler', () => {
     finish(db, 4, 'completed');
 
     const result = startSessionTool.call(validInput, { repos });
-    expect(result.structuredContent).toEqual({ session_id: 5, previous_sessions: 2 });
+    expect(result.structuredContent).toEqual({ session_id: 5, previous_sessions: 2, top_weaknesses: [] });
+  });
+
+  it('returns no top_weaknesses for a candidate without completed sessions', () => {
+    const context = setup();
+    addSessionWithStatus(context, REF, [['WE_NOT_I']], 'abandoned');
+    const result = startSessionTool.call(validInput, context);
+    expect(result.structuredContent).toMatchObject({ previous_sessions: 0, top_weaknesses: [] });
+  });
+
+  it('puts a code shared by two completed sessions first, with 2 of 2', () => {
+    const context = setup();
+    addSessionWithStatus(context, REF, [['WE_NOT_I', 'NO_TRADEOFFS']]);
+    addSessionWithStatus(context, REF, [['WE_NOT_I'], ['SECURITY_GAP']]);
+    const result = startSessionTool.call(validInput, context);
+    // NO_TRADEOFFS and SECURITY_GAP tie at 1 session, so the code decides; only 2 items are returned.
+    expect(result.structuredContent).toEqual({
+      session_id: 3,
+      previous_sessions: 2,
+      top_weaknesses: [
+        { code: 'WE_NOT_I', label: 'Personal contribution unclear ("we", not "I")', sessions_with_issue: 2, completed_sessions: 2 },
+        { code: 'NO_TRADEOFFS', label: 'No trade-offs or alternatives', sessions_with_issue: 1, completed_sessions: 2 },
+      ],
+    });
+  });
+
+  it('labels top_weaknesses in the feedback_language', () => {
+    const context = setup();
+    addSessionWithStatus(context, REF, [['WE_NOT_I']]);
+    const result = startSessionTool.call({ ...validInput, feedback_language: 'bg' }, context);
+    expect(result.structuredContent).toMatchObject({
+      top_weaknesses: [{ code: 'WE_NOT_I', label: 'Личният принос не е ясен („ние“ вместо „аз“)' }],
+    });
+  });
+
+  it("ignores abandoned sessions, the abandoned one included, and other candidates' sessions", () => {
+    const context = setup();
+    addSessionWithStatus(context, REF, [['NO_TRADEOFFS']]);
+    addSessionWithStatus(context, REF, [['WE_NOT_I']], 'abandoned');
+    addSessionWithStatus(context, 'telegram:2', [['WE_NOT_I']]);
+    addSessionWithStatus(context, REF, [['WE_NOT_I']], 'active');
+    const result = startSessionTool.call({ ...validInput, abandon_active: true }, context);
+    expect(context.repos.sessions.findById(4)?.status).toBe('abandoned');
+    expect(result.structuredContent).toEqual({
+      session_id: 5,
+      previous_sessions: 1,
+      top_weaknesses: [
+        { code: 'NO_TRADEOFFS', label: 'No trade-offs or alternatives', sessions_with_issue: 1, completed_sessions: 1 },
+      ],
+    });
   });
 
   it.each([
@@ -164,7 +213,7 @@ describe('start_session and save_turn over MCP', () => {
     expect(listing?.inputSchema.required).not.toContain('abandon_active');
 
     const started = (await client.callTool({ name: 'start_session', arguments: validInput })) as CallToolResult;
-    expect(started.structuredContent).toEqual({ session_id: 1, previous_sessions: 0 });
+    expect(started.structuredContent).toEqual({ session_id: 1, previous_sessions: 0, top_weaknesses: [] });
     const saved = (await client.callTool({
       name: 'save_turn',
       arguments: {

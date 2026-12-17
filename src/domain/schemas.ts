@@ -33,6 +33,12 @@ const id = z.number().int().positive();
 export const Language = z.enum(['bg', 'en']);
 export type Language = z.infer<typeof Language>;
 
+export const IssueCodeSchema = z.enum(ISSUE_CODES);
+
+/** get_weaknesses defaults, shared with start_session and export_report so they quote the same numbers. */
+export const DEFAULT_MIN_SESSIONS = 2;
+export const DEFAULT_LAST_N_SESSIONS = 10;
+
 // start_session
 
 export const InterviewMode = z.enum(['technical', 'behavioral', 'hr', 'mixed']);
@@ -58,6 +64,19 @@ export const StartSessionOutput = z.object({
     .int()
     .nonnegative()
     .describe("Number of the candidate's completed sessions. If greater than 0, call get_weaknesses."),
+  top_weaknesses: z
+    .array(
+      z.object({
+        code: IssueCodeSchema,
+        label: z.string().describe('Label in the feedback_language.'),
+        sessions_with_issue: id,
+        completed_sessions: id,
+      }),
+    )
+    .max(2)
+    .describe(
+      'Up to 2 most frequent issues across completed sessions, e.g. 2 of 2 sessions. Empty for a new candidate.',
+    ),
 });
 export type StartSessionOutput = z.infer<typeof StartSessionOutput>;
 
@@ -88,8 +107,6 @@ export const SaveTurnOutput = z.object({
 export type SaveTurnOutput = z.infer<typeof SaveTurnOutput>;
 
 // save_evaluation
-
-export const IssueCodeSchema = z.enum(ISSUE_CODES);
 
 const EvaluationIssueInput = z.object({
   code: IssueCodeSchema.describe(`One of: ${ISSUE_CODES.join(', ')}.`),
@@ -183,9 +200,9 @@ export const GetWeaknessesInput = z.object({
     .number()
     .int()
     .min(1)
-    .default(2)
+    .default(DEFAULT_MIN_SESSIONS)
     .describe('Return only issues seen in at least this many sessions. Pass 1 if the candidate has only one completed session.'),
-  last_n_sessions: z.number().int().min(1).default(10).describe('Look only at the most recent N completed sessions.'),
+  last_n_sessions: z.number().int().min(1).default(DEFAULT_LAST_N_SESSIONS).describe('Look only at the most recent N completed sessions.'),
 });
 export type GetWeaknessesInput = z.infer<typeof GetWeaknessesInput>;
 

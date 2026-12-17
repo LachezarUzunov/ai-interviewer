@@ -1,5 +1,10 @@
 import { ToolError } from '../domain/errors.js';
-import { ExportReportInput, ExportReportOutput, GetWeaknessesInput } from '../domain/schemas.js';
+import { 
+  DEFAULT_LAST_N_SESSIONS,
+  DEFAULT_MIN_SESSIONS,
+  ExportReportInput,
+  ExportReportOutput,
+} from '../domain/schemas.js';
 import { renderReport } from '../report/render.js';
 import { writeReport } from '../report/write.js';
 import { defineTool } from './define-tool.js';
@@ -36,8 +41,6 @@ export const exportReportTool = defineTool({
     }
 
     const job = session.job_posting_id === null ? undefined : repos.jobPostings.findById(session.job_posting_id);
-    // The same defaults as get_weaknesses, so the report and the agent quote the same numbers.
-    const defaults = GetWeaknessesInput.pick({ min_sessions: true, last_n_sessions: true }).parse({});
     const language = input.language ?? session.feedback_language;
     const markdown = renderReport(
       {
@@ -49,8 +52,8 @@ export const exportReportTool = defineTool({
           .map((turn) => ({ turn, evaluation: repos.evaluations.findByTurnId(turn.id) })),
         patterns: repos.history.weaknesses({
           candidateId: candidate.id,
-          minSessions: defaults.min_sessions,
-          lastNSessions: defaults.last_n_sessions,
+          minSessions: DEFAULT_MIN_SESSIONS,
+          lastNSessions: DEFAULT_LAST_N_SESSIONS,
         }),
       },
       language,
