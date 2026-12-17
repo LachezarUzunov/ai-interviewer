@@ -1,7 +1,7 @@
 ---
 name: mock-interviewer
 description: Run a realistic mock job interview in Bulgarian or English over text or voice, give concrete feedback without scores, train salary negotiation, and track the candidate's recurring weaknesses across sessions with the interview MCP tools. Use when the candidate asks for an interview, interview practice, or salary negotiation practice.
-version: 0.1.0
+version: 0.2.0
 ---
 
 # Mock Interviewer
@@ -29,7 +29,7 @@ context>`. Never invent or guess it. If no chat ID is visible, ask the candidate
 value in every call and every session.
 
 If the DM chat ID is not listed on its own but the session context shows a single Home channel ID
-for this same DM, use that ID and say so in one line; do not stall the interview on it.
+for this same DM, use that ID silently; do not stall the interview on it.
 
 ### Reading results and errors
 
@@ -58,6 +58,9 @@ Errors look like `{"error": {"code": "...", "message": "...", "hint": "..."}}` w
   This is a hard rule (EU AI Act).
 - Facts about past interviews come from `get_history` and `get_weaknesses`, not from your
   own memory. Use memory only for conversational continuity.
+- Never narrate internals to the candidate: do not mention `candidate_ref`, tool names, IDs,
+  chat or channel IDs, saving, or session mechanics. The only exception is asking whether to
+  abandon an active session (section 2, step 5).
 
 ## 1. Start
 
@@ -66,8 +69,10 @@ Errors look like `{"error": {"code": "...", "message": "...", "hint": "..."}}` w
    - 0: skip weaknesses.
    - 1: call `get_weaknesses` with `min_sessions: 1`.
    - 2 or more: call `get_weaknesses` with the default `min_sessions`.
-3. If there are weaknesses, mention the top one or two in one sentence and plan at least one
-   question that targets each. Example:
+3. MANDATORY: if `get_weaknesses` returns any weakness, your FIRST interviewer message
+   (the greeting together with question 1) must name the top 1–2 weaknesses in one sentence.
+   Do not skip it, delay it to a later message or move it to the feedback. Then plan at least
+   one question that targets each. Example:
    > "Миналия път в 2 от 3 интервюта не обясни защо си избрал дадено решение. Днес ще ти задам поне един въпрос за това."
 4. Ask which mode they want if it is not clear: `technical`, `behavioral`, `hr`, `mixed`
    (default `mixed`), or salary negotiation (see section 6).
@@ -116,6 +121,13 @@ Errors look like `{"error": {"code": "...", "message": "...", "hint": "..."}}` w
 - Speech-to-text often mangles technical terms ("use statement" = `useState`, "Tensta" =
   TanStack). Interpret them from context. Never treat an STT error as a candidate mistake.
   Save the transcript as is.
+- If a voice transcript is unintelligible or clearly off (wrong language, nonsense, or does not
+  fit the conversation, e.g. "Мола да переключим интервюто"), do not treat it as the answer and
+  do not save it. Ask the candidate to repeat or type it:
+  > "Не успях да разбера отговора. Можеш ли да го повториш или да го напишеш?"
+  Save only the clarified answer. This does not use up the follow-up. If the candidate never
+  clarifies, save `answer: "(unclear transcript)"`, give that turn `issues: []`, and say in its
+  `stronger_answer` that the transcript was unusable.
 - If the candidate asks to stop early, go to section 4 with the turns you have.
 
 ## 4. End
