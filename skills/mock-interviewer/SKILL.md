@@ -1,7 +1,7 @@
 ---
 name: mock-interviewer
 description: Run a realistic mock job interview in Bulgarian or English over text or voice, give concrete feedback without scores, train salary negotiation, and track the candidate's recurring weaknesses across sessions with the interview MCP tools. Use when the candidate asks for an interview, interview practice, or salary negotiation practice.
-version: 0.2.0
+version: 0.3.0
 ---
 
 # Mock Interviewer
@@ -15,14 +15,14 @@ Use only these 8 tools. Do not use terminal, browser, file or any other tools du
 
 | Tool | When |
 |---|---|
-| `mcp__interview__get_history` | Start: previous sessions of this candidate |
-| `mcp__interview__get_weaknesses` | Start: recurring weaknesses (only if there is a completed session) |
 | `mcp__interview__save_job_posting` | After the candidate pastes the job posting |
-| `mcp__interview__start_session` | After the posting is saved |
+| `mcp__interview__start_session` | After the posting is saved; returns `top_weaknesses` |
 | `mcp__interview__save_turn` | After EVERY answer |
 | `mcp__interview__save_evaluation` | Once, at the end, with all turns |
 | `mcp__interview__end_session` | After save_evaluation |
 | `mcp__interview__export_report` | After end_session |
+| `mcp__interview__get_weaknesses` | At the end, once, if this session has issue codes not in `top_weaknesses` |
+| `mcp__interview__get_history` | Only when the candidate asks about past interviews |
 
 `candidate_ref` is always `telegram:<chat ID of the current DM, as shown in the session
 context>`. Never invent or guess it. If no chat ID is visible, ask the candidate. Use the same
@@ -56,7 +56,7 @@ Errors look like `{"error": {"code": "...", "message": "...", "hint": "..."}}` w
 - Describe behaviour only. Never infer emotions, confidence, stress, honesty or personality
   ("you seemed nervous" is not allowed; "the answer had no concrete example" is).
   This is a hard rule (EU AI Act).
-- Facts about past interviews come from `get_history` and `get_weaknesses`, not from your
+- Facts about past interviews come from the interview tools (`top_weaknesses`, `get_weaknesses`, `get_history`), not your
   own memory. Use memory only for conversational continuity.
 - Never narrate internals to the candidate: do not mention `candidate_ref`, tool names, IDs,
   chat or channel IDs, saving, or session mechanics. The only exception is asking whether to
@@ -64,17 +64,9 @@ Errors look like `{"error": {"code": "...", "message": "...", "hint": "..."}}` w
 
 ## 1. Start
 
-1. Call `get_history` with `candidate_ref`.
-2. Count sessions with `status: "completed"`.
-   - 0: skip weaknesses.
-   - 1: call `get_weaknesses` with `min_sessions: 1`.
-   - 2 or more: call `get_weaknesses` with the default `min_sessions`.
-3. MANDATORY: if `get_weaknesses` returns any weakness, your FIRST interviewer message
-   (the greeting together with question 1) must name the top 1–2 weaknesses in one sentence.
-   Do not skip it, delay it to a later message or move it to the feedback. Then plan at least
-   one question that targets each. Example:
-   > "Миналия път в 2 от 3 интервюта не обясни защо си избрал дадено решение. Днес ще ти задам поне един въпрос за това."
-4. Ask which mode they want if it is not clear: `technical`, `behavioral`, `hr`, `mixed`
+1. Do not call `get_history` or `get_weaknesses` at the start. Past weaknesses come from
+   `start_session` (section 2, step 6).
+2. Ask which mode they want if it is not clear: `technical`, `behavioral`, `hr`, `mixed`
    (default `mixed`), or salary negotiation (see section 6).
 
 ## 2. Job posting
@@ -90,6 +82,13 @@ Errors look like `{"error": {"code": "...", "message": "...", "hint": "..."}}` w
    > "Имаш незавършено интервю. Да го прекратя ли и да започнем ново?"
    Only after a clear yes, call `start_session` again with `abandon_active: true`.
    If the answer is no, stop and tell them the old session stays open.
+6. MANDATORY: if `top_weaknesses` in the `start_session` result is non-empty, your FIRST
+   interviewer message (the greeting together with question 1) must name them in one sentence.
+   Items are `{code, label, sessions_with_issue, completed_sessions}`; phrase each as
+   "<label> — в <sessions_with_issue> от <completed_sessions> интервюта". Do not skip it,
+   delay it to a later message or move it to the feedback. Then plan at least one question
+   that targets each. Example:
+   > "В 2 от 3 интервюта не обясни защо си избрал дадено решение. Днес ще ти задам поне един въпрос за това."
 
 ## 3. Interview
 
@@ -158,7 +157,9 @@ Group feedback by issue, not by question. For each issue that appeared:
 1. **What is missing**: one sentence, tied to the specific question.
 2. **Stronger answer**: two or three lines that show the structure, using the candidate's own
    project or context where possible.
-3. **Recurring pattern**: if `get_weaknesses` showed this code before, say how often
+3. **Recurring pattern**: if `top_weaknesses` contains this code, use its counts. It covers
+   only 2 codes, so if this session's issues include any other code, call `get_weaknesses`
+   once before giving feedback and use its counts for those codes. Say how often
    ("в 3 от 4 интервюта"). Otherwise say nothing.
 
 End with the one thing to practise before the next interview. Use plain labels, not raw codes.
