@@ -71,7 +71,7 @@ compatible) model.
 ```bash
 npm install
 npm run build
-npm test            # <!-- VERIFY: 141 tests -->
+npm test           
 ```
 
 Register the server and skill in `~/.hermes/config.yaml` (full example in
@@ -100,8 +100,6 @@ stt:
     model: small
     initial_prompt: "Интервю за frontend позиция. React, TypeScript, TanStack Query, Zustand, Laravel."
 ```
-<!-- VERIFY: paste the real block from ~/.hermes/config.yaml; also the keys you used for
-     agent.disabled_toolsets and for disabling built-in memory. -->
 
 Then run `hermes gateway run`, send `/new` in Telegram, and ask for an interview.
 Inspect the server alone with `npx @modelcontextprotocol/inspector node dist/index.js`.
@@ -109,7 +107,6 @@ Inspect the server alone with `npx @modelcontextprotocol/inspector node dist/ind
 **Speech-to-text dependency.** Hermes' local STT needs `faster-whisper` in Hermes' own uv
 environment, and `av` must be pinned below 16 (`av` 19 breaks `faster-whisper` 1.2.1). See
 [observations](docs/hermes-observations.md#4-stt-dependencies-are-not-shipped-or-pinned).
-<!-- VERIFY: exact uv command you used -->
 
 ## Known limitations
 
